@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "FindParty",
+    "slug": "findparty",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/icon.png",
+    "scheme": "findparty",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "bundleIdentifier": "com.findparty.app",
+      "supportsTablet": false
+    },
+    "android": {
+      "package": "com.findparty.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFD21F",
+        "foregroundImage": "./assets/images/android-icon-foreground.png",
+        "monochromeImage": "./assets/images/android-icon-monochrome.png"
+      }
+    },
+    "web": {
+      "output": "single",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "@react-native-community/datetimepicker",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "O FindParty usa as fotos que você escolher no seu perfil, nos posts e nas festas.",
+          "cameraPermission": false,
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "O FindParty usa a sua localização para mostrar festas perto de você."
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#FFD21F",
+          "image": "./assets/images/splash-icon.png",
+          "imageWidth": 140
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
