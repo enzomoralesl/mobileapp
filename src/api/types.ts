@@ -42,6 +42,8 @@ export type UserSummary = {
   photoUrl: string | null;
   privateAccount: boolean;
   followedByMe: boolean | null;
+  /** Nulo para visitante e onde a lista não informa a relação. */
+  followStatus: FollowStatus | null;
 };
 
 export type Me = {
@@ -73,6 +75,7 @@ export type PublicProfile = {
   counters: { followers: number; following: number; favorites: number; ratings: number };
   followedByMe: boolean | null;
   followStatus: FollowStatus | null;
+  followsMe: boolean | null;
 };
 
 export type Genre = { slug: string; name: string };
@@ -82,6 +85,7 @@ export type PartySummary = {
   title: string;
   startsAt: string;
   endsAt: string;
+  timezone: string;
   venueName: string;
   city: string;
   latitude: number;
@@ -148,7 +152,12 @@ export type Party = {
     favorited: boolean;
     attendance: AttendanceStatus | null;
     myRating: number | null;
+    myRatingText: string | null;
     canEdit: boolean;
+    /** O que o estado e os prazos da festa permitem agora. */
+    canMarkGoing: boolean;
+    canMarkAttended: boolean;
+    canRate: boolean;
   } | null;
   createdAt: string;
   updatedAt: string;
@@ -218,6 +227,7 @@ export type Venue = {
   imageUrl: string | null;
   followerCount: number;
   followedByMe: boolean | null;
+  canEdit: boolean | null;
 };
 
 export type VenueInput = {
@@ -234,6 +244,9 @@ export type Mention = { handle: string; username: string };
 
 export type Comment = {
   id: string;
+  partyId: string;
+  /** Só em comentário de post. */
+  postId: string | null;
   author: UserSummary | null;
   text: string;
   mentions: Mention[];
@@ -340,6 +353,17 @@ export type Report = {
   createdAt: string;
   resolvedAt: string | null;
   resolutionNote: string | null;
+  /** O conteúdo denunciado, mesmo oculto; nulo se ele já não existe. */
+  content: {
+    author: UserSummary | null;
+    text: string | null;
+    imageUrls: string[];
+    partyId: string;
+    partyTitle: string;
+    postId: string | null;
+    score: number | null;
+    visible: boolean;
+  } | null;
 };
 
 export type AdminUser = {

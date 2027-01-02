@@ -1,9 +1,10 @@
 import { reachableUrl } from '@/api/config';
 import type { AppNotification } from '@/api/types';
 import { extractToken } from '@/components/token-screen';
-import { agoText, maskBirthDate, parseBirthDate, periodText } from '@/lib/dates';
+import { agoText, fromWallClock, maskBirthDate, parseBirthDate, periodText, toWallClock } from '@/lib/dates';
 import { notificationHref, storageKey } from '@/lib/links';
 import { parseMoney, priceText, splitMentions } from '@/lib/text';
+import { timeZoneAt } from '@/lib/timezone';
 
 test('período aparece no fuso da festa', () => {
   expect(periodText('2027-01-02T01:00:00Z', '2027-01-02T09:00:00Z', 'America/Sao_Paulo')).toBe('sex, 1 de jan, das 22h às 6h');
@@ -57,4 +58,24 @@ test('aviso de festa removida não abre nada', () => {
   const n = { type: 'PARTY_REMOVED', partyId: null, actor: null, targetId: null } as AppNotification;
   expect(notificationHref(n)).toBeNull();
   expect(notificationHref({ ...n, type: 'PARTY_CANCELLED', partyId: 'p' })).toBe('/party/p');
+});
+
+test('aviso de resposta abre a conversa, seja da festa ou de um post', () => {
+  const n = { type: 'COMMENT_REPLY', partyId: 'p', actor: null, targetId: 'c' } as AppNotification;
+  expect(notificationHref(n)).toBe('/comment/c');
+});
+
+test('data escolhida vale no relógio do lugar da festa', () => {
+  const wall = new Date(2027, 0, 8, 22, 0);
+  expect(fromWallClock(wall, 'America/Manaus').toISOString()).toBe('2027-01-09T02:00:00.000Z');
+  expect(fromWallClock(wall, 'America/Sao_Paulo').toISOString()).toBe('2027-01-09T01:00:00.000Z');
+  // Nova York em horário de verão: a diferença é de 4 horas, não de 5.
+  expect(fromWallClock(new Date(2027, 6, 8, 22, 0), 'America/New_York').toISOString()).toBe('2027-07-09T02:00:00.000Z');
+  expect(toWallClock(new Date('2027-01-09T02:00:00Z'), 'America/Manaus').getTime()).toBe(wall.getTime());
+});
+
+test('fuso sai do ponto no mapa', () => {
+  expect(timeZoneAt({ latitude: -3.1, longitude: -60.02 })).toBe('America/Manaus');
+  expect(timeZoneAt({ latitude: -23.55, longitude: -46.63 })).toBe('America/Sao_Paulo');
+  expect(timeZoneAt(null)).toBeNull();
 });

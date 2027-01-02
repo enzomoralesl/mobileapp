@@ -10,6 +10,7 @@ import { PagedList } from '@/components/list';
 import { space, useTheme } from '@/components/theme';
 import { Avatar, Button, Empty, Icon, Row, Screen, styles, Txt } from '@/components/ui';
 import { agoText } from '@/lib/dates';
+import { useRefreshOnFocus } from '@/lib/focus';
 import { notificationHref } from '@/lib/links';
 import { useAction, usePages } from '@/lib/queries';
 import { notificationText } from '@/lib/text';
@@ -20,6 +21,7 @@ export default function NotificationsScreen() {
   const { signedIn } = useSession();
   const queryClient = useQueryClient();
   const list = usePages(['notifications', 'list'], (p) => api.notifications.list(p), signedIn);
+  useRefreshOnFocus('notifications');
   const readAll = useAction(api.notifications.readAll, { invalidate: [['notifications']] });
 
   const open = (n: AppNotification) => {

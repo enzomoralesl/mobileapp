@@ -10,7 +10,7 @@ import { DateField } from '@/components/date-field';
 import { useOverlay } from '@/components/overlay';
 import { StatusTag } from '@/components/party-card';
 import { Button, Card, Choice, ErrorView, IconButton, Loading, Notice, Screen, styles, Toggle, Txt } from '@/components/ui';
-import { periodText } from '@/lib/dates';
+import { deviceTimeZone, fromWallClock, periodText, toWallClock } from '@/lib/dates';
 import { useSubmit } from '@/lib/form';
 import { useAction } from '@/lib/queries';
 import { plural } from '@/lib/text';
@@ -93,17 +93,20 @@ function Reschedule({ party }: { party: Party }) {
   const overlay = useOverlay();
   const queryClient = useQueryClient();
   const { busy, errors, submit } = useSubmit();
-  const duration = new Date(party.endsAt).getTime() - new Date(party.startsAt).getTime();
-  const [startsAt, setStartsAt] = useState(() => new Date(party.startsAt));
-  const [endsAt, setEndsAt] = useState(() => new Date(party.endsAt));
+  // No relógio do lugar da festa, como no formulário.
+  const [startsWall, setStartsWall] = useState(() => toWallClock(new Date(party.startsAt), party.timezone));
+  const [endsWall, setEndsWall] = useState(() => toWallClock(new Date(party.endsAt), party.timezone));
+  const startsAt = fromWallClock(startsWall, party.timezone);
+  const endsAt = fromWallClock(endsWall, party.timezone);
   return (
     <Card>
       <Txt v="heading">Remarcar</Txt>
-      <DateField label="Começa" value={startsAt} error={errors.startsAt} onChange={(d) => {
-        setStartsAt(d);
-        setEndsAt(new Date(d.getTime() + duration));
+      <DateField label="Começa" value={startsWall} error={errors.startsAt} onChange={(d) => {
+        setEndsWall(new Date(d.getTime() + endsWall.getTime() - startsWall.getTime()));
+        setStartsWall(d);
       }} />
-      <DateField label="Termina" value={endsAt} error={errors.endsAt} onChange={setEndsAt} />
+      <DateField label="Termina" value={endsWall} error={errors.endsAt} onChange={setEndsWall} />
+      {party.timezone !== deviceTimeZone() && <Txt v="small" color="muted">No horário do lugar da festa ({party.timezone.split('/').pop()!.replace(/_/g, ' ')}).</Txt>}
       <Button title="Confirmar nova data" loading={busy} onPress={() => submit(async () => {
         queryClient.setQueryData(['party', party.id], await api.parties.reschedule(party.id, startsAt.toISOString(), endsAt.toISOString()));
         void queryClient.invalidateQueries({ queryKey: ['parties'] });

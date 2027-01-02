@@ -40,8 +40,8 @@ export const api = {
     remove: (password: string) => client.delete('/users/me', { password }),
     favorites: (when: T.When | 'all', p: Paging) =>
       client.get<T.Page<T.PartySummary>>('/users/me/favorites', { when, ...p }),
-    attendances: (status: T.AttendanceStatus, p: Paging) =>
-      client.get<T.Page<T.Attendance>>('/users/me/attendances', { status, ...p }),
+    attendances: (status: T.AttendanceStatus, when: T.When | 'all', p: Paging) =>
+      client.get<T.Page<T.Attendance>>('/users/me/attendances', { status, when, ...p }),
     parties: (p: Paging) => client.get<T.Page<T.PartySummary>>('/users/me/parties', p),
     blocks: (p: Paging) => client.get<T.Page<T.UserSummary>>('/users/me/blocks', p),
     venues: (p: Paging) => client.get<T.Page<T.Venue>>('/users/me/venues', p),
@@ -126,6 +126,7 @@ export const api = {
       client.post<T.Comment>(`/posts/${id}/comments`, { text, parentId }),
   },
   comments: {
+    get: (id: string) => client.get<T.Comment>(`/comments/${id}`),
     replies: (id: string, p: Paging) => client.get<T.Page<T.Comment>>(`/comments/${id}/replies`, p),
     update: (id: string, text: string) => client.patch<T.Comment>(`/comments/${id}`, { text }),
     remove: (id: string) => client.delete(`/comments/${id}`),

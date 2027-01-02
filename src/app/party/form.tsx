@@ -11,9 +11,12 @@ import { useOverlay } from '@/components/overlay';
 import { EMPTY_PLACE, PlaceFields, placeErrors, placePoint, type Place } from '@/components/place-fields';
 import { Button, Chip, Choice, ErrorView, Field, Loading, Notice, Row, Screen, styles, Txt } from '@/components/ui';
 import { VenuePicker } from '@/components/venue-picker';
+import { deviceTimeZone, fromWallClock, toWallClock } from '@/lib/dates';
 import { useSubmit } from '@/lib/form';
 import { goBack, storageKey } from '@/lib/links';
+import type { Point } from '@/lib/location';
 import { AGE_LABEL, parseMoney } from '@/lib/text';
+import { timeZoneAt } from '@/lib/timezone';
 import { uploadPending, type FormImage } from '@/lib/upload';
 
 const HOUR = 3_600_000;
@@ -42,9 +45,10 @@ function PartyForm({ party }: { party?: Party }) {
 
   const [title, setTitle] = useState(party?.title ?? '');
   const [description, setDescription] = useState(party?.description ?? '');
-  const [startsAt, setStartsAt] = useState(() => (party ? new Date(party.startsAt) : defaultStart()));
-  const [endsAt, setEndsAt] = useState(() => (party ? new Date(party.endsAt) : new Date(defaultStart().getTime() + 6 * HOUR)));
-  const [venue, setVenue] = useState<{ id: string; name: string } | null>(party?.venue.id ? { id: party.venue.id, name: party.venue.name } : null);
+  // As datas digitadas são as do relógio do lugar da festa; viram um instante só depois que o lugar é conhecido.
+  const [startsWall, setStartsWall] = useState(() => (party ? toWallClock(new Date(party.startsAt), party.timezone) : defaultStart()));
+  const [endsWall, setEndsWall] = useState(() => (party ? toWallClock(new Date(party.endsAt), party.timezone) : new Date(defaultStart().getTime() + 6 * HOUR)));
+  const [venue, setVenue] = useState<{ id: string; name: string; point: Point } | null>(party?.venue.id ? { id: party.venue.id, name: party.venue.name, point: party.venue } : null);
   const [initialPlace] = useState<Place>(party && !party.venue.id ? {
     name: party.venue.name, address: party.venue.address ?? '', city: party.venue.city,
     latitude: String(party.venue.latitude), longitude: String(party.venue.longitude),
@@ -63,8 +67,8 @@ function PartyForm({ party }: { party?: Party }) {
   const hasExternal = initialImages.some((i) => !i.key);
 
   const moveStart = (date: Date) => {
-    setEndsAt(new Date(date.getTime() + Math.max(HOUR, endsAt.getTime() - startsAt.getTime())));
-    setStartsAt(date);
+    setEndsWall(new Date(date.getTime() + Math.max(HOUR, endsWall.getTime() - startsWall.getTime())));
+    setStartsWall(date);
   };
   const toggleGenre = (slug: string) =>
     setGenres((list) => (list.includes(slug) ? list.filter((g) => g !== slug) : list.length < 5 ? [...list, slug] : list));
@@ -76,6 +80,11 @@ function PartyForm({ party }: { party?: Party }) {
       ? 'Digite valores como 40 ou 40,50'
       : !(max ?? min) ? 'Digite o menor preço, o maior ou os dois' : min !== undefined && max !== undefined && min > max && 'O menor preço passou do maior'
   );
+  const venueChanged = venue?.id !== (party?.venue.id ?? undefined);
+  const placeChanged = !party || venueChanged || (!venue && !samePlace(place, initialPlace));
+  const timezone = (placeChanged ? timeZoneAt(venue ? venue.point : placePoint(place)) : null) ?? party?.timezone ?? deviceTimeZone();
+  const startsAt = fromWallClock(startsWall, timezone);
+  const endsAt = fromWallClock(endsWall, timezone);
   const hours = (endsAt.getTime() - startsAt.getTime()) / HOUR;
   const datesChanged = !party || startsAt.getTime() !== new Date(party.startsAt).getTime() || endsAt.getTime() !== new Date(party.endsAt).getTime();
   const dateLocked = party?.status === 'ADIADA';
@@ -92,21 +101,24 @@ function PartyForm({ party }: { party?: Party }) {
   const save = (publish: boolean) => submit(async () => {
     const imagesChanged = images.length !== initialImages.length || images.some((image, i) => image !== initialImages[i]);
     const imageKeys = imagesChanged ? await uploadPending(images.filter((i) => i.key || !/^https?:/.test(i.uri)), 'PARTY_IMAGE') : undefined;
-    const venueChanged = venue?.id !== (party?.venue.id ?? undefined);
     const location: Partial<PartyInput> = venue
       ? (venueChanged ? { venueId: venue.id } : {})
-      : party && !party.venue.id && samePlace(place, initialPlace)
+      : !placeChanged
         ? {}
         : { venueName: place.name.trim(), address: place.address.trim(), city: place.city.trim(), ...placePoint(place)! };
     const body = {
       title: title.trim(), description: description.trim(),
       ...(datesChanged && !dateLocked ? { startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() } : {}),
-      ...location, pricing: pricing!, ...(pricing === 'PAID' ? { priceMin: min, priceMax: max } : {}), ageRating: age!, genres,
-      lineup: lineup.split('\n').map((n) => n.trim()).filter(Boolean), ticketUrl: ticketUrl.trim() || undefined, imageKeys,
+      ...(timezone !== party?.timezone ? { timezone } : {}), ...location,
+      // Com "paga", a API substitui os dois valores: o que ficou em branco é apagado.
+      pricing: pricing!, ...(pricing === 'PAID' ? { priceMin: min, priceMax: max } : {}), ageRating: age!, genres,
+      lineup: lineup.split('\n').map((n) => n.trim()).filter(Boolean),
+      ticketUrl: ticketUrl.trim() || (party ? '' : undefined), // vazio apaga o link que existia
+      imageKeys,
     };
     const saved = party
       ? await api.parties.update(party.id, body)
-      : await api.parties.create({ ...(body as PartyInput), timezone: Intl.DateTimeFormat().resolvedOptions().timeZone, publish });
+      : await api.parties.create({ ...(body as PartyInput), publish });
     queryClient.setQueryData(['party', saved.id], saved);
     for (const key of ['parties', 'me-list']) void queryClient.invalidateQueries({ queryKey: [key] });
     overlay.toast(party ? 'Festa atualizada' : publish ? 'Festa publicada' : 'Rascunho salvo');
@@ -128,8 +140,9 @@ function PartyForm({ party }: { party?: Party }) {
         <Notice>A festa está adiada. Para escolher a nova data, volte e use Remarcar.</Notice>
       ) : (
         <>
-          <DateField label="Começa" value={startsAt} onChange={moveStart} error={errors.startsAt} />
-          <DateField label="Termina" value={endsAt} onChange={setEndsAt} error={errors.endsAt} />
+          <DateField label="Começa" value={startsWall} onChange={moveStart} error={errors.startsAt} />
+          <DateField label="Termina" value={endsWall} onChange={setEndsWall} error={errors.endsAt} />
+          {timezone !== deviceTimeZone() && <Txt v="small" color="muted">No horário do lugar da festa ({timezone.split('/').pop()!.replace(/_/g, ' ')}).</Txt>}
           {party?.status === 'PUBLICADA' && datesChanged && <Notice>Quem marcou &quot;Vou&quot; ou favoritou recebe um aviso da nova data.</Notice>}
         </>
       )}
@@ -139,7 +152,7 @@ function PartyForm({ party }: { party?: Party }) {
         <Row icon="business-outline" title={venue.name} subtitle="Local cadastrado" right={<Button small kind="secondary" title="Trocar" onPress={() => setVenue(null)} />} />
       ) : (
         <>
-          <VenuePicker onPick={(v) => setVenue({ id: v.id, name: v.name })} />
+          <VenuePicker onPick={(v) => setVenue({ id: v.id, name: v.name, point: v })} />
           <PlaceFields place={place} onChange={setPlace} errors={errors} />
         </>
       )}

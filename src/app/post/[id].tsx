@@ -28,7 +28,7 @@ export default function PostScreen() {
       <Txt v="heading">Comentários</Txt>
       {comments.isError ? <ErrorView error={comments.error} onRetry={comments.refetch} /> : comments.isLoading ? <Loading /> : null}
       {comments.items?.map((c) => (
-        <CommentItem key={c.id} comment={c} canModerate={canModerate} onReply={setReplyTo} threadHref={() => router.push(`/comment/${c.id}?post=${id}`)} />
+        <CommentItem key={c.id} comment={c} canModerate={canModerate} onReply={setReplyTo} threadHref={() => router.push(`/comment/${c.id}`)} />
       ))}
       {comments.items?.length === 0 && <Txt color="muted">Ninguém comentou ainda.</Txt>}
       {comments.hasNextPage && <Button kind="secondary" title="Ver mais" loading={comments.isFetchingNextPage} onPress={() => void comments.fetchNextPage()} />}

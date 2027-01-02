@@ -15,7 +15,7 @@ export function notificationHref(n: AppNotification): Href | null {
       return n.targetId ? `/post/${n.targetId}` : null;
     case 'COMMENT_REPLY':
     case 'COMMENT_MENTION':
-      return n.targetId && n.partyId ? `/comment/${n.targetId}?party=${n.partyId}` : null;
+      return n.targetId && n.partyId ? `/comment/${n.targetId}` : null;
     case 'PARTY_RATED':
     case 'RATING_EDITED':
     case 'RATING_REPLY':

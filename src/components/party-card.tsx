@@ -56,6 +56,7 @@ export function StatusTag({ status }: { status: PartySummary['status'] }) {
 export function PartyCard({ party, wide }: { party: PartySummary; wide?: boolean }) {
   const t = useTheme();
   const [now] = useState(() => Date.now());
+  const upcoming = party.status === 'ADIADA' || (party.status === 'PUBLICADA' && new Date(party.endsAt).getTime() > now);
   const live = party.status === 'PUBLICADA' && new Date(party.startsAt).getTime() <= now && new Date(party.endsAt).getTime() > now;
   const place = party.distanceKm === null
     ? `${party.venueName}, ${party.city}`
@@ -66,16 +67,16 @@ export function PartyCard({ party, wide }: { party: PartySummary; wide?: boolean
       style={({ pressed }) => [local.card, { backgroundColor: t.surface, opacity: pressed ? 0.85 : 1 }, wide && local.wide]}>
       <Cover id={party.id} title={party.title} url={party.coverImageUrl} height={wide ? 150 : 170} />
       <View style={local.body}>
-        <DateStamp iso={party.startsAt} />
+        <DateStamp iso={party.startsAt} timeZone={party.timezone} />
         <View style={[styles.flex, { gap: 2 }]}>
           <StatusTag status={party.status} />
           <Txt v="title" numberOfLines={2}>{party.title}</Txt>
           <Txt v="small" color="muted" numberOfLines={1}>
-            {live ? 'Acontecendo agora' : timeText(dateParts(new Date(party.startsAt)))}, {place}
+            {live ? 'Acontecendo agora' : timeText(dateParts(new Date(party.startsAt), party.timezone))}, {place}
           </Txt>
           <View style={[styles.wrap, { columnGap: space.md, rowGap: 2 }]}>
             <Txt v="label">{priceText(party)}</Txt>
-            {party.goingCount > 0 && <Txt v="small" color="muted">{plural(party.goingCount, 'vai', 'vão')}</Txt>}
+            {party.goingCount > 0 && upcoming && <Txt v="small" color="muted">{plural(party.goingCount, 'vai', 'vão')}</Txt>}
             {party.ratingAverage !== null && (
               <View style={[styles.inline, { gap: 3 }]}>
                 <Icon name="star" size={13} color="muted" />

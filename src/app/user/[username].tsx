@@ -7,7 +7,7 @@ import { api, ApiError } from '@/api';
 import type { PublicProfile } from '@/api/types';
 import { useSession } from '@/auth/session';
 import { PostItem, RatingItem } from '@/components/content';
-import { useOverlay } from '@/components/overlay';
+import { useOverlay, type MenuItem } from '@/components/overlay';
 import { PartyCard } from '@/components/party-card';
 import { FollowButton } from '@/components/people';
 import { space } from '@/components/theme';
@@ -45,8 +45,8 @@ function Profile({ user, refresh, refreshing }: { user: PublicProfile; refresh: 
   });
   const removeFollower = useAction(() => api.me.removeFollower(user.username), { invalidate: [['user'], ['people']], done: 'Seguidor removido' });
 
-  const menu = () => overlay.menu([
-    { title: 'Remover dos meus seguidores', icon: 'person-remove-outline', onPress: () => removeFollower.mutate() },
+  const options: MenuItem[] = [
+    ...(user.followsMe ? [{ title: 'Remover dos meus seguidores', icon: 'person-remove-outline' as const, onPress: () => removeFollower.mutate() }] : []),
     // Só usuários comuns participam de bloqueios; organizador e ADMIN ficam de fora dos dois lados.
     ...(me?.role === 'USER' && !user.organizer ? [{
       title: 'Bloquear', icon: 'ban-outline' as const, danger: true,
@@ -57,12 +57,12 @@ function Profile({ user, refresh, refreshing }: { user: PublicProfile; refresh: 
         if (ok !== null) block.mutate();
       },
     }] : []),
-  ]);
+  ];
   const people = (list: 'followers' | 'following') => (closed ? undefined : () => router.push(`/user/people?username=${user.username}&list=${list}`));
 
   return (
     <>
-      <Stack.Screen options={{ title: `@${user.username}`, headerRight: signedIn && !mine ? () => <IconButton name="ellipsis-horizontal" label="Mais opções" onPress={menu} /> : undefined }} />
+      <Stack.Screen options={{ title: `@${user.username}`, headerRight: signedIn && !mine && options.length > 0 ? () => <IconButton name="ellipsis-horizontal" label="Mais opções" onPress={() => overlay.menu(options)} /> : undefined }} />
       <Screen padded={false} onRefresh={refresh} refreshing={refreshing}>
         <View style={styles.padded}>
           <View style={[styles.inline, { gap: space.lg }]}>

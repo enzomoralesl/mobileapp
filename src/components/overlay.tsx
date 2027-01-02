@@ -15,7 +15,7 @@ type Confirm = {
   /** Pede um texto junto com a confirmação (motivo, senha, resposta). */
   input?: { label: string; required?: boolean; min?: number; max?: number; secure?: boolean; initial?: string; multiline?: boolean };
 };
-type MenuItem = { title: string; icon: IconName; onPress: () => void; danger?: boolean };
+export type MenuItem = { title: string; icon: IconName; onPress: () => void; danger?: boolean };
 type Overlay = {
   /** Texto digitado (vazio quando não há campo) ou null se a pessoa desistiu. */
   confirm: (options: Confirm) => Promise<string | null>;

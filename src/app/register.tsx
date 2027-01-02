@@ -1,9 +1,11 @@
 import { useState } from 'react';
+import { Linking } from 'react-native';
 
 import { api } from '@/api';
+import { TERMS_URL } from '@/api/config';
 import { useSession } from '@/auth/session';
 import { useOverlay } from '@/components/overlay';
-import { Button, Field, Screen, Toggle, Txt } from '@/components/ui';
+import { Button, Field, Screen, styles, Toggle, Txt } from '@/components/ui';
 import { maskBirthDate, parseBirthDate } from '@/lib/dates';
 import { useSubmit } from '@/lib/form';
 
@@ -42,6 +44,7 @@ export default function RegisterScreen() {
       <Field label="Senha" value={form.password} onChangeText={set('password')} error={errors.password} secureTextEntry maxLength={72} autoComplete="new-password" textContentType="newPassword" hint="Pelo menos 8 caracteres" />
       <Field label="Cidade" value={form.city} onChangeText={set('city')} error={errors.city} maxLength={100} hint="Mostramos as festas dela primeiro" />
       <Field label="Data de nascimento" value={form.birth} onChangeText={(v) => set('birth')(maskBirthDate(v))} error={errors.birthDate} placeholder="DD/MM/AAAA" keyboardType="number-pad" maxLength={10} hint="Só você vê" />
+      {TERMS_URL && <Button small kind="plain" title="Ler os termos de uso" icon="open-outline" style={styles.start} onPress={() => void Linking.openURL(TERMS_URL!)} />}
       <Toggle label="Li e aceito os termos de uso" value={acceptTerms} onChange={setAcceptTerms} />
       {errors.acceptTerms && <Txt v="small" color="bad">{errors.acceptTerms}</Txt>}
       <Button title="Criar conta" loading={busy} onPress={create} />
