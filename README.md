@@ -45,4 +45,6 @@ npm run typecheck && npm run lint && npm test
 - Defina `EXPO_PUBLIC_API_URL` com `https`: o app instalado não acessa `http`.
 - Para o mapa no Android, defina `GOOGLE_MAPS_ANDROID_KEY`. Sem a chave, o app esconde o mapa.
 - Confira `com.findparty.app` em `app.json`; o identificador não muda depois da primeira publicação.
-- Os links dos e-mails abrem o app web. No app, a pessoa cola o link ou o código recebido.
+- Defina `EXPO_PUBLIC_TERMS_URL` com a página dos termos de uso, que o cadastro abre.
+- Os e-mails trazem o link do app web, o link `findparty://` que abre este app e o código para colar nele. Alguns
+  programas de e-mail não deixam tocar em links `findparty://`; aí vale o código.

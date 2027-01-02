@@ -19,6 +19,9 @@ function resolveOrigin(): string {
 export const API_ORIGIN = resolveOrigin();
 export const API_URL = API_ORIGIN + API_PREFIX;
 
+/** Página com os termos de uso; sem ela, o cadastro mostra só o aceite. */
+export const TERMS_URL = process.env.EXPO_PUBLIC_TERMS_URL?.trim() || null;
+
 /**
  * Em dev o backend devolve URLs de imagem e de upload em http://localhost:8080 (app.public-base-url), que o
  * celular não alcança. Troca só esse caso pelo endereço que o app usa; URLs de S3 e externas ficam intactas.

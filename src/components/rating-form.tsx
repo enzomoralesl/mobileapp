@@ -2,14 +2,14 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { api } from '@/api';
-import type { Rating } from '@/api/types';
 import { useAction } from '@/lib/queries';
 
 import { Button, Card, Field, Icon, styles, Txt } from './ui';
 
-export function RatingForm({ partyId, current, currentScore }: { partyId: string; current?: Rating; currentScore: number | null }) {
-  const [score, setScore] = useState(current?.score ?? currentScore ?? 0);
-  const [text, setText] = useState(current?.text ?? '');
+/** `currentScore` e `currentText`: a minha avaliação, que pode estar fora da página carregada da lista. */
+export function RatingForm({ partyId, currentScore, currentText }: { partyId: string; currentScore: number | null; currentText: string | null }) {
+  const [score, setScore] = useState(currentScore ?? 0);
+  const [text, setText] = useState(currentText ?? '');
   const invalidate = [['ratings'], ['party', partyId]];
   const save = useAction(() => api.parties.rate(partyId, score, text.trim() || undefined), { invalidate, done: 'Avaliação publicada' });
   const remove = useAction(() => api.parties.removeRating(partyId), { invalidate, done: 'Avaliação removida' });

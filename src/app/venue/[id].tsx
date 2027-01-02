@@ -17,7 +17,7 @@ import { plural } from '@/lib/text';
 
 export default function VenueScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { me, requireLogin } = useSession();
+  const { requireLogin } = useSession();
   const [when, setWhen] = useState<When>('upcoming');
   const venue = useQuery({ queryKey: ['venue', id], queryFn: () => api.venues.get(id) });
   const parties = usePages(['parties', 'venue', id, when], (p) => api.venues.parties(id, when, p));
@@ -37,8 +37,7 @@ export default function VenueScreen() {
         <Button title={following ? 'Seguindo' : 'Seguir'} kind={following ? 'secondary' : 'primary'} loading={follow.isPending} onPress={() => requireLogin(() => follow.mutate(!following))} />
         <Txt v="small" color="muted" style={styles.flex}>{plural(v.followerCount, 'seguidor', 'seguidores')}. Quem segue recebe aviso de festa nova aqui.</Txt>
       </View>
-      {/* A API não diz quem cadastrou o local; se não for a pessoa, ela recusa a edição com a explicação. */}
-      {me && me.role !== 'USER' && <Button small kind="plain" title="Editar local" icon="create-outline" style={styles.start} onPress={() => router.push(`/venue/form?id=${id}`)} />}
+      {v.canEdit && <Button small kind="plain" title="Editar local" icon="create-outline" style={styles.start} onPress={() => router.push(`/venue/form?id=${id}`)} />}
       <View style={styles.wrap}>
         <Chip title="Próximas festas" selected={when === 'upcoming'} onPress={() => setWhen('upcoming')} />
         <Chip title="Festas passadas" selected={when === 'past'} onPress={() => setWhen('past')} />

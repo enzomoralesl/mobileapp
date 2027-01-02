@@ -1,13 +1,16 @@
-import { router } from 'expo-router';
+import { Image } from 'expo-image';
+import { router, type Href } from 'expo-router';
 import { useState } from 'react';
 import { View } from 'react-native';
 
 import { api } from '@/api';
+import { reachableUrl } from '@/api/config';
 import type { AdminUser, Report } from '@/api/types';
 import { useSession } from '@/auth/session';
+import { Stars } from '@/components/content';
 import { PagedList } from '@/components/list';
 import { useOverlay } from '@/components/overlay';
-import { space, useTheme } from '@/components/theme';
+import { radius, space, useTheme } from '@/components/theme';
 import { Button, Card, Field, IconButton, Segments, styles, Txt } from '@/components/ui';
 import { agoText } from '@/lib/dates';
 import { useAction, usePages } from '@/lib/queries';
@@ -91,27 +94,48 @@ function Reports() {
     });
     if (note !== null) decide.mutate({ id: report.id, action, note: note || undefined });
   };
-  // Comentário e avaliação só têm o id na denúncia; a API não oferece uma leitura direta deles.
-  const open = (r: Report) => (r.targetType === 'PARTY' ? () => router.push(`/party/${r.targetId}`) : r.targetType === 'POST' ? () => router.push(`/post/${r.targetId}`) : undefined);
+  // O que está oculto não abre na tela pública; o texto da própria denúncia basta para decidir.
+  const open = (r: Report): Href | null => (!r.content?.visible ? null : {
+    PARTY: `/party/${r.targetId}` as const, POST: `/post/${r.targetId}` as const, COMMENT: `/comment/${r.targetId}` as const,
+    RATING: `/party/${r.content.partyId}?tab=ratings` as const,
+  }[r.targetType]);
   return (
     <PagedList query={list} padded gap={space.md} empty={{ title: 'Nenhuma denúncia aberta', icon: 'checkmark-done' }} render={(r) => {
-      const view = open(r);
+      const href = open(r);
       return (
         <Card>
           <Txt v="heading">{TARGET_LABEL[r.targetType]}: {REASON_LABEL[r.reason].toLowerCase()}</Txt>
-          {r.details && <Txt>{r.details}</Txt>}
+          {r.content ? <Reported report={r} content={r.content} /> : <Txt v="small" color="muted">Este conteúdo não existe mais.</Txt>}
+          {r.details && <Txt>Quem denunciou disse: {r.details}</Txt>}
           <Txt v="small" color="muted">
             {agoText(r.createdAt)}{r.reporter ? `, por @${r.reporter.username}` : ''}{(r.openReportsForTarget ?? 0) > 1 ? `, ${plural(r.openReportsForTarget!, 'denúncia aberta', 'denúncias abertas')}` : ''}
           </Txt>
-          {!view && <Txt v="small" color="muted" selectable>Id do conteúdo: {r.targetId}</Txt>}
           <View style={styles.wrap}>
-            {view && <Button small kind="secondary" title="Ver conteúdo" onPress={view} />}
+            {href && <Button small kind="secondary" title="Ver no app" onPress={() => router.push(href)} />}
             <Button small kind="danger" title="Remover conteúdo" disabled={decide.isPending} onPress={() => ask(r, 'REMOVE_CONTENT')} />
             <Button small kind="secondary" title="Descartar" disabled={decide.isPending} onPress={() => ask(r, 'DISMISS')} />
           </View>
         </Card>
       );
     }} />
+  );
+}
+
+function Reported({ report, content }: { report: Report; content: NonNullable<Report['content']> }) {
+  const t = useTheme();
+  const isParty = report.targetType === 'PARTY';
+  return (
+    <View style={{ borderLeftWidth: 3, borderColor: t.line, paddingLeft: space.md, gap: space.xs }}>
+      {!content.visible && <Txt v="label" color="warn">{isParty ? 'Fora do ar' : 'Oculto até a decisão'}</Txt>}
+      <Txt v="small" color="muted">{content.author ? `@${content.author.username}` : 'Sem organizador'}{isParty ? '' : `, em ${content.partyTitle}`}</Txt>
+      {content.score !== null && <Stars value={content.score} />}
+      {content.text && <Txt selectable>{content.text}</Txt>}
+      {content.imageUrls.length > 0 && (
+        <View style={styles.wrap}>
+          {content.imageUrls.map((url) => <Image key={url} source={reachableUrl(url)} style={{ width: 96, height: 96, borderRadius: radius.sm }} contentFit="cover" accessibilityLabel="Imagem denunciada" />)}
+        </View>
+      )}
+    </View>
   );
 }
 

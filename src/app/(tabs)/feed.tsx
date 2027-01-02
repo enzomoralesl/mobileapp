@@ -9,6 +9,7 @@ import { PartyCard } from '@/components/party-card';
 import { space } from '@/components/theme';
 import { Avatar, Button, Empty, ErrorView, Loading, Screen, styles, Txt } from '@/components/ui';
 import { agoText } from '@/lib/dates';
+import { useRefreshOnFocus } from '@/lib/focus';
 import { ACTIVITY_TEXT } from '@/lib/text';
 
 export default function FeedScreen() {
@@ -19,6 +20,7 @@ export default function FeedScreen() {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last) => (last.hasNext ? (last.nextCursor ?? undefined) : undefined),
   });
+  useRefreshOnFocus('feed');
   const items = feed.data?.pages.flatMap((p) => p.content) ?? [];
   const suggestions = feed.data?.pages[0]?.suggestions ?? [];
 

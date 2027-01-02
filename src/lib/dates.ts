@@ -28,6 +28,29 @@ export function dateParts(date: Date, timeZone?: string): DateParts {
   };
 }
 
+/** Fuso do aparelho. */
+export const deviceTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/**
+ * Os seletores de data só trabalham no fuso do aparelho. Para escolher "22h em Manaus", o campo guarda uma data
+ * local com os números do relógio de lá; `fromWallClock` devolve o instante verdadeiro.
+ */
+export function toWallClock(instant: Date, timeZone: string): Date {
+  const p = dateParts(instant, timeZone);
+  return new Date(p.year, p.month, p.day, p.hour, p.minute);
+}
+
+export function fromWallClock(wall: Date, timeZone: string): Date {
+  const target = Date.UTC(wall.getFullYear(), wall.getMonth(), wall.getDate(), wall.getHours(), wall.getMinutes());
+  let instant = target;
+  // Duas passadas: a primeira acha a diferença do fuso; a segunda corrige perto da troca de horário de verão.
+  for (let i = 0; i < 2; i++) {
+    const p = dateParts(new Date(instant), timeZone);
+    instant += target - Date.UTC(p.year, p.month, p.day, p.hour, p.minute);
+  }
+  return new Date(instant);
+}
+
 const pad = (n: number) => String(n).padStart(2, '0');
 
 export const weekdayName = (p: DateParts) => WEEKDAYS[p.weekday];

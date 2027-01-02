@@ -54,6 +54,7 @@ export default function ProfileScreen() {
             Confirme seu e-mail pelo link que enviamos para {me.email}. Sem isso, talvez você não consiga comentar, postar e avaliar.
           </Notice>
         )}
+        {!me.emailVerified && <Button small kind="plain" title="Já tenho o código" style={styles.start} onPress={() => router.push('/verify-email')} />}
       </View>
       <Group title="Festas">
         <Row icon="calendar-outline" title="Minha agenda" subtitle='Festas em que marquei "Vou" e "Fui"' onPress={() => router.push('/me/attendances')} />

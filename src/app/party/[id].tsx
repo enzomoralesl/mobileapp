@@ -40,13 +40,15 @@ function PartyDetail({ party, initialTab, refresh, refreshing }: { party: Party;
   const overlay = useOverlay();
   const { width } = useWindowDimensions();
   const [now] = useState(() => Date.now());
-  const ended = new Date(party.endsAt).getTime() <= now;
+  // Na festa adiada a data original não diz mais nada: ela não terminou.
+  const ended = party.status !== 'ADIADA' && new Date(party.endsAt).getTime() <= now;
   const draft = party.status === 'RASCUNHO';
   const removed = party.status === 'REMOVIDA';
   const interactive = !draft && !removed;
   const [tab, setTab] = useState<Tab>(initialTab ?? (ended ? 'ratings' : 'comments'));
   const [replyTo, setReplyTo] = useState<Comment | null>(null);
   const canManage = party.viewer?.canEdit ?? false;
+  const isMine = !!me && party.organizer?.username === me.username;
   const canClaim = party.origin === 'IMPORTADA' && !party.organizer && interactive && !!me && me.role !== 'USER' && !canManage;
   const claim = useAction((message: string) => api.parties.claim(party.id, message), { done: 'Pedido enviado. Avisamos quando for analisado.' });
 
@@ -63,7 +65,7 @@ function PartyDetail({ party, initialTab, refresh, refreshing }: { party: Party;
   const menu = () => overlay.menu([
     { title: 'Compartilhar', icon: 'share-outline', onPress: share },
     ...(canClaim ? [{ title: 'Sou o organizador', icon: 'megaphone-outline' as const, onPress: askClaim }] : []),
-    ...(interactive ? [{
+    ...(interactive && !isMine ? [{
       title: 'Denunciar', icon: 'flag-outline' as const,
       onPress: () => requireLogin(() => router.push(`/report?type=PARTY&id=${party.id}`)),
     }] : []),
@@ -112,8 +114,13 @@ function PartyDetail({ party, initialTab, refresh, refreshing }: { party: Party;
           <View style={styles.wrap}>
             {party.genres.map((g) => <Chip key={g.slug} title={g.name} />)}
             {party.venue.id && <Chip icon="business-outline" title="Ver o local" onPress={() => router.push(`/venue/${party.venue.id}`)} />}
-            {party.stats.goingCount > 0 && (
-              <Chip icon="people-outline" title={plural(party.stats.goingCount, 'pessoa vai', 'pessoas vão')} onPress={() => requireLogin(() => router.push(`/party/attendees?id=${party.id}`))} />
+            {ended ? party.status !== 'CANCELADA' && interactive && (
+              <Chip icon="people-outline" title="Quem foi" onPress={() => requireLogin(() => router.push(`/party/attendees?id=${party.id}&status=ATTENDED`))} />
+            ) : party.stats.goingCount > 0 && (
+              <Chip
+                icon="people-outline" onPress={() => requireLogin(() => router.push(`/party/attendees?id=${party.id}`))}
+                title={party.status === 'CANCELADA' ? plural(party.stats.goingCount, 'pessoa ia', 'pessoas iam') : plural(party.stats.goingCount, 'pessoa vai', 'pessoas vão')}
+              />
             )}
           </View>
         </View>
@@ -166,44 +173,54 @@ function Actions({ party, ended }: { party: Party; ended: boolean }) {
   const queryClient = useQueryClient();
   const key = ['party', party.id];
   const viewer = party.viewer;
-  const patch = (change: (p: Party) => Party) => queryClient.setQueryData<Party>(key, (p) => p && change(p));
+  const update = (change: (p: Party) => Party) => {
+    queryClient.setQueryData<Party>(key, (p) => p && change(p));
+    // Ação retomada logo depois do login: a festa em cache ainda é a do visitante.
+    if (!viewer) void queryClient.invalidateQueries({ queryKey: key });
+  };
   const like = useAction((on: boolean) => api.parties.like(party.id, on), {
-    onDone: (r) => patch((p) => ({ ...p, stats: { ...p.stats, likeCount: r.likeCount }, viewer: p.viewer && { ...p.viewer, liked: r.liked } })),
+    onDone: (r) => update((p) => ({ ...p, stats: { ...p.stats, likeCount: r.likeCount }, viewer: p.viewer && { ...p.viewer, liked: r.liked } })),
   });
   const favorite = useAction((on: boolean) => api.parties.favorite(party.id, on), {
     invalidate: [['me-list', 'favorites']],
-    onDone: (r) => patch((p) => ({ ...p, stats: { ...p.stats, favoriteCount: r.favoriteCount }, viewer: p.viewer && { ...p.viewer, favorited: r.favorited } })),
+    onDone: (r) => update((p) => ({ ...p, stats: { ...p.stats, favoriteCount: r.favoriteCount }, viewer: p.viewer && { ...p.viewer, favorited: r.favorited } })),
   });
   const attend = useAction(
     (status: AttendanceStatus | null): Promise<unknown> => (status ? api.parties.attend(party.id, status) : api.parties.unattend(party.id)),
     { invalidate: [key, ['me-list', 'attendances'], ['people', 'attendees']] },
   );
-  const canGo = !ended && (party.status === 'PUBLICADA' || party.status === 'ADIADA');
-  const happened = ended && (party.status === 'PUBLICADA' || party.status === 'ENCERRADA');
   const attendance = viewer?.attendance ?? null;
-  const target: AttendanceStatus = canGo ? 'GOING' : 'ATTENDED';
+  // Com login, a API diz o que dá para marcar agora (estado e prazos); para o visitante, vale o estado da festa.
+  const canGo = viewer ? viewer.canMarkGoing : !ended && (party.status === 'PUBLICADA' || party.status === 'ADIADA');
+  const canAttend = viewer ? viewer.canMarkAttended : ended && (party.status === 'PUBLICADA' || party.status === 'ENCERRADA');
+  const target: AttendanceStatus = attendance === 'ATTENDED' || !canGo ? 'ATTENDED' : 'GOING';
   const active = attendance === target;
-  const label = canGo ? (active ? 'Você vai' : 'Vou') : active ? 'Você foi' : 'Fui';
+  const label = target === 'GOING' ? (active ? 'Você vai' : 'Vou') : active ? 'Você foi' : 'Fui';
+  // "Vou" numa festa que já passou ou não vai mais acontecer: ainda dá para tirar da agenda.
+  const leftover = attendance === 'GOING' && !canGo;
   // Um valor em andamento vale mais que o do cache: o toque responde na hora.
   const liked = like.isPending ? like.variables : !!viewer?.liked;
   const favorited = favorite.isPending ? favorite.variables : !!viewer?.favorited;
 
   return (
-    <View style={styles.inline}>
-      {(canGo || happened) && (
+    <View style={{ gap: space.sm }}>
+      <View style={styles.inline}>
+        {(canGo || canAttend || active) && (
+          <Button
+            title={label} icon={active ? 'checkmark-circle' : 'hand-right-outline'} kind={active ? 'secondary' : 'primary'} loading={attend.isPending}
+            style={styles.flex} onPress={() => requireLogin(() => attend.mutate(active ? null : target))}
+          />
+        )}
         <Button
-          title={label} icon={active ? 'checkmark-circle' : 'hand-right-outline'} kind={active ? 'secondary' : 'primary'} loading={attend.isPending}
-          style={styles.flex} onPress={() => requireLogin(() => attend.mutate(active ? null : target))}
+          kind="secondary" icon={liked ? 'heart' : 'heart-outline'} title={liked ? 'Curtiu' : 'Curtir'}
+          onPress={() => requireLogin(() => like.isPending || like.mutate(!liked))}
         />
-      )}
-      <Button
-        kind="secondary" icon={liked ? 'heart' : 'heart-outline'} title={liked ? 'Curtiu' : 'Curtir'}
-        onPress={() => requireLogin(() => like.isPending || like.mutate(!liked))}
-      />
-      <IconButton
-        name={favorited ? 'bookmark' : 'bookmark-outline'} label={favorited ? 'Tirar das favoritas' : 'Guardar nas favoritas'}
-        onPress={() => requireLogin(() => favorite.isPending || favorite.mutate(!favorited))}
-      />
+        <IconButton
+          name={favorited ? 'bookmark' : 'bookmark-outline'} label={favorited ? 'Tirar das favoritas' : 'Guardar nas favoritas'}
+          onPress={() => requireLogin(() => favorite.isPending || favorite.mutate(!favorited))}
+        />
+      </View>
+      {leftover && <Button small kind="plain" title={canAttend ? 'Não fui' : 'Tirar da minha agenda'} style={styles.start} loading={attend.isPending} onPress={() => attend.mutate(null)} />}
     </View>
   );
 }
@@ -249,7 +266,7 @@ function Comments({ party, canModerate, onReply }: { party: Party; canModerate: 
   return (
     <>
       {list.items?.map((c) => (
-        <CommentItem key={c.id} comment={c} canModerate={canModerate} onReply={onReply} threadHref={() => router.push(`/comment/${c.id}?party=${party.id}`)} />
+        <CommentItem key={c.id} comment={c} canModerate={canModerate} onReply={onReply} threadHref={() => router.push(`/comment/${c.id}`)} />
       ))}
       <PageState query={list} count={list.items?.length ?? 0} empty="Ninguém comentou ainda. Puxe a conversa." />
     </>
@@ -271,11 +288,10 @@ function Posts({ party, canModerate }: { party: Party; canModerate: boolean }) {
 }
 
 function Ratings({ party, ended }: { party: Party; ended: boolean }) {
-  const { me } = useSession();
   const [sort, setSort] = useState<'createdAt' | 'score'>('createdAt');
   const list = usePages(['ratings', 'party', party.id, sort], (p) => api.parties.ratings(party.id, sort, p));
   const canReply = party.viewer?.canEdit ?? false;
-  const mine = list.items?.find((r) => r.user.username === me?.username);
+  const viewer = party.viewer;
   const average = party.stats.ratingAverage;
   return (
     <>
@@ -285,8 +301,8 @@ function Ratings({ party, ended }: { party: Party; ended: boolean }) {
           <View><Stars value={Math.round(average)} /><Txt v="small" color="muted">{plural(party.stats.ratingCount, 'avaliação', 'avaliações')}</Txt></View>
         </View>
       )}
-      {party.viewer?.attendance === 'ATTENDED' && !canReply && !list.isLoading && (
-        <RatingForm key={mine?.updatedAt ?? 'new'} partyId={party.id} current={mine} currentScore={party.viewer.myRating} />
+      {viewer?.canRate && (
+        <RatingForm key={`${viewer.myRating}:${viewer.myRatingText}`} partyId={party.id} currentScore={viewer.myRating} currentText={viewer.myRatingText} />
       )}
       {party.stats.ratingCount > 1 && (
         <View style={styles.wrap}>
@@ -295,7 +311,7 @@ function Ratings({ party, ended }: { party: Party; ended: boolean }) {
         </View>
       )}
       {list.items?.map((r) => <RatingItem key={r.id} rating={r} canReply={canReply} />)}
-      <PageState query={list} count={list.items?.length ?? 0} empty={ended ? 'Ninguém avaliou ainda. Marque "Fui" para dar a sua nota.' : 'As avaliações abrem quando a festa terminar.'} />
+      <PageState query={list} count={list.items?.length ?? 0} empty={!ended ? 'As avaliações abrem quando a festa terminar.' : viewer?.canMarkAttended ? 'Ninguém avaliou ainda. Marque "Fui" para dar a sua nota.' : 'Ninguém avaliou ainda.'} />
     </>
   );
 }
